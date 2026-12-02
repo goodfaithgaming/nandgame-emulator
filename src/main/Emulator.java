@@ -146,6 +146,11 @@ public class Emulator {
 	}
 	
 	public void setRam(short a, short r) {
+		for (Peripheral block : mapping) {
+			if (block.watchOnly(a)) {
+				block.setMem(a, r);
+			}
+		}
 		boolean hitPeripheral = false;
 		for (Peripheral block : mapping) {
 			if (block.inRange(a)) {

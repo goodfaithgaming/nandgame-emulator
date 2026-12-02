@@ -7,10 +7,11 @@
  * Incoming:
  *   - `halt\NUL\NUL\NUL\NUL`: switches emulator to halted state
  *   - `rnvm\NUL\NUL\NUL\NUL`: switches emulator to running state
- *   - `gtrm[address<2>][value<2>`: response to gtrm, giving emulator the value from the memory address
+ *   - `gtrm[address<2>][value<2>]`: response to gtrm, giving emulator the value from the memory address
  *   - `clck[float speed<4>]`: set clock speed to [speed] Hz, negative speed removes speed cap
  *   - `step[steps<4>]`: halt the processor in [steps] clock cycles (regardless of other state changes); `step[int 0]` removes halting timer, but does not affect running state
- *   - `adrg[start<2>][end<2>]`: adds a memory-mapped range from [start] to [end]; please refrain from making end come after start, or from mapping high numbers of ranges
+ *   - `adrg[start<2>][end<2>]`: adds a memory-mapped range from [start] to [end]; please refrain from making end come before start, or from mapping high numbers of ranges
+ *   - `adwo[start<2>][end<2>]`: adds a watch-only memory-mapped range from [start] to [end]
  *   - `clrm\NUL\NUL\NUL\NUL`: removes all memory-mapped ranges
  *   - `exit\NUL\NUL\NUL\NUL`: cause the emulator to exit. No further packets will be read or sent.
  * 
@@ -37,6 +38,7 @@ public class MessageFormatter implements Peripheral {
 	private float clockSpeed;
 	private int haltTimer;
 	private List<short[]> mapping;
+	private List<short[]> mappingWO;
 	public MessageFormatter(OutputStream outbound, InputStream inbound) {
 		this.outbound = outbound;
 		this.inbound = inbound;
@@ -45,6 +47,7 @@ public class MessageFormatter implements Peripheral {
 		this.clockSpeed = (float)10.0;
 		this.haltTimer = 0;
 		this.mapping = new ArrayList<short[]>();
+		this.mappingWO = new ArrayList<short[]>();
 	}
 	
 	@Override
@@ -160,8 +163,16 @@ public class MessageFormatter implements Peripheral {
 			this.mapping.add(range);
 			break;
 		
+		case "adwo":
+			ByteBuffer woArgs = ByteBuffer.wrap(messageArgs);
+			woArgs.order(ByteOrder.BIG_ENDIAN);
+			short[] woRange = {woArgs.getShort(), woArgs.getShort()};
+			this.mappingWO.add(woRange);
+			break;
+			
 		case "clrm":
 			this.mapping = new ArrayList<short[]>();
+			this.mappingWO = new ArrayList<short[]>();
 			break;
 		
 		case "exit":
@@ -199,6 +210,16 @@ public class MessageFormatter implements Peripheral {
 	@Override
 	public boolean inRange(short address) {
 		for (short[] block : this.mapping) {
+			if (((address & 0xFFFF) <= (block[1] & 0xFFFF)) && ((address & 0xFFFF) >= (block[0] & 0xFFFF))) {
+				return true;
+			}
+		}
+		return false;
+	}
+	
+	@Override
+	public boolean watchOnly(short address) {
+		for (short[] block : this.mappingWO) {
 			if (((address & 0xFFFF) <= (block[1] & 0xFFFF)) && ((address & 0xFFFF) >= (block[0] & 0xFFFF))) {
 				return true;
 			}
